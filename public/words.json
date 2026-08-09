@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "char": "妈",
+    "pinyin": "mā",
+    "explanation": "妈妈、母亲。天下最温暖的称呼。"
+  },
+  {
+    "id": 2,
+    "char": "好",
+    "pinyin": "hǎo",
+    "explanation": "美好、赞许。女子为好，代表幸福。"
+  },
+  {
+    "id": 3,
+    "char": "家",
+    "pinyin": "jiā",
+    "explanation": "家庭、避风港。屋檐下有爱的地方。"
+  },
+  {
+    "id": 4,
+    "char": "爱",
+    "pinyin": "ài",
+    "explanation": "关爱、喜爱。用心去感受和付出。"
+  }
+]
