@@ -1,465 +1,197 @@
 <template>
-  <div class="app-container">
-    
-    <!-- ================= 页面 1：场景关卡选择页 ================= -->
-    <div v-if="!activeCategory" class="home-page">
-      <h1 class="main-title">生活常用字学习</h1>
-      <p class="subtitle">点击卡片，开始今天的学习吧</p>
-      
-      <div class="category-grid">
-        <button 
-          v-for="cat in categories" 
-          :key="cat.categoryId"
-          class="category-card"
-          @click="enterCategory(cat)"
-        >
-          <span class="card-icon">{{ cat.icon }}</span>
-          <div class="card-info">
-            <h2 class="card-name">{{ cat.categoryName }}</h2>
-            <p class="card-progress">进度: {{ getCategoryProgress(cat.categoryId) }} / {{ cat.words.length }}</p>
-          </div>
-        </button>
-      </div>
-    </div>
-
-    <!-- ================= 页面 2：沉浸式学习与描红页 ================= -->
-    <div v-else class="learning-page">
-      
-      <!-- 顶部导航与释义 (无拼音，纯净大字) -->
-      <header class="header">
-        <button class="btn-back" @click="exitCategory">
-          ⬅️ 返回
-        </button>
-        <div class="word-info">
-          <p class="explanation">{{ currentWord.explanation }}</p>
-        </div>
-      </header>
-
-      <!-- 核心描红区 (Hanzi Writer) -->
-      <main class="writer-box">
-        <div id="grid-background" class="grid-bg">
-          <div id="character-target"></div>
-        </div>
-      </main>
-
-      <!-- 适老化互动按钮 -->
-      <div class="action-controls">
-        <button class="btn btn-audio" @click="speakCurrent">🔊 听读音</button>
-        <button class="btn btn-demo" @click="animateStroke">👁️ 看示范</button>
-        <button class="btn btn-quiz" @click="startQuiz">✍️ 手指写</button>
-      </div>
-
-      <!-- 底部前后导航 -->
-      <footer class="nav-controls">
-        <button 
-          class="btn-nav" 
-          :disabled="wordIndex === 0" 
-          @click="prevWord"
-        >
-          ⬅️ 上一字
-        </button>
-        <span class="progress-text">{{ wordIndex + 1 }} / {{ activeCategory.words.length }}</span>
-        <button 
-          class="btn-nav" 
-          :disabled="wordIndex === activeCategory.words.length - 1" 
-          @click="nextWord"
-        >
-          下一字 ➡️
-        </button>
-      </footer>
-
-    </div>
-  </div>
+<div class="app">
+ <header v-if="view !== 'home'" class="top">
+   <button @click="view = 'home'">← 返回首页</button>
+   <strong v-if="view === 'boss'" aria-live="polite">本关大考　{{ hearts }} ❤️</strong>
+ </header>
+ <template v-if="view==='home'"><button class="gear" @click="view='manage'">⚙️</button><main class="home"><div class="flower">🌷</div><h1>学汉字</h1><p>每天学一点，慢慢就会啦</p><section class="card"><b>{{currentUnit.unitName}}</b><span>已学 {{progress(currentUnit)}}/{{currentUnit.items.length}}</span><div class="bar"><i :style="{width:progress(currentUnit)/currentUnit.items.length*100+'%'}"/></div></section><button class="primary" @click="startToday()">{{isBossReady?'🏆 挑战本关大考':'🌞 开始今日学习'}}</button><button class="secondary" @click="view='map'">查看全部关卡</button></main></template>
+ <main v-else-if="view === 'map'" class="panel">
+   <h1>全部关卡</h1>
+   <section v-for="stage in stages" :key="stage.stageId">
+     <h2>{{ stage.stageName }}</h2>
+     <p>点关卡名听一听，点右边箭头进入。</p>
+     <div v-for="unit in stage.units" :key="unit.unitId" class="unit-row">
+       <button class="unit-name" :aria-label="'朗读' + unit.unitName" @click="speak(unit.unitName)">
+         <span class="unit-icon" aria-hidden="true">{{ unit.icon }}</span>
+         <span class="unit-copy">
+           <b>{{ unit.unitName }}</b>
+           <small v-if="state.passedUnits.includes(unit.unitId)">已通关 · 可以复习</small>
+           <small v-else-if="state.unlockedUnits.includes(unit.unitId)">学习中 · 已学 {{ progress(unit) }}/{{ unit.items.length }}</small>
+           <small v-else>🔒 未解锁</small>
+         </span>
+       </button>
+       <button class="unit-enter" :aria-label="'进入' + unit.unitName"
+          :disabled="!state.unlockedUnits.includes(unit.unitId)" @click="enterUnit(unit)">→</button>
+     </div>
+   </section>
+ </main>
+ <main v-else-if="view === 'bossReview'" class="panel review">
+   <h1>错题回顾</h1>
+   <p>{{ reviewMessage }}</p>
+   <button v-for="word in missedBossItems" :key="word.id" class="review-word" @click="readMissed(word)">
+     <b>{{ word.char }}</b><span>{{ word.words.join('　') }}</span><span>{{ word.sentence }}</span>
+   </button>
+   <button class="primary" @click="startBoss">再挑战一次</button>
+   <button class="secondary" @click="view = 'home'">返回首页</button>
+ </main>
+ <template v-else-if="view==='manage'"><section class="panel manage"><p>这里是给家人帮忙用的设置。</p><button @click="backup">📋 复制备份进度</button><textarea v-model="backupText" placeholder="把备份内容粘贴到这里"/><button @click="restore">恢复进度</button><button @click="unlock(curriculum[curriculum.indexOf(currentUnit) + 1].unitId)" :disabled="currentUnit === curriculum.at(-1)">测试解锁下一关</button><button @click="advanceDay">模拟过一天</button><button @click="resetCurrent">重置当前关进度</button></section></template>
+ <template v-else-if="view==='learn'"><main class="learn"><div class="char-row"><button :class="['char',highlight==='char'?'active':'']" @click="readOne('char')">{{item.char}}</button></div><div class="words"><button v-for="(w,i) in item.words.slice(0,2)" :key="w" :class="highlight==='word-'+i?'active':''" @click="readOne('word-'+i)">{{w}}</button></div><button :class="['sentence',highlight==='sentence'?'active':'']" @click="readOne('sentence')">{{item.sentence}}</button><div v-if="item.needWrite" class="writer"><strong>用手指在框里跟着写一写</strong><div id="character-target"/><div class="writer-actions"><button @click="showDemo">看一遍示范</button><button @click="startWriting">开始手写</button></div></div><div v-else class="no-write">这个字先认熟，不用写</div><button class="primary" @click="finishLearn">{{item.needWrite?'写好了，下一个':'我记住啦，下一个'}}</button><button class="listen" @click="readSequence">🔊 再听一遍</button><div class="count">第 {{learnIndex+1}} 个，共 {{queue.length}} 个</div></main></template>
+ <template v-else><main class="quiz"><div class="task">{{type==='B'?'请选出空的字，把句子补完整':'请选出你听到的字'}}</div><button class="listen" @click="rereadQuestion">🔊 再听一遍</button><h2 v-if="type==='B'">{{target.sentence.replaceAll(target.char,'［　］')}}</h2><div class="options"><button v-for="o in options" :key="o" :disabled="lockedOptions.includes(o)||feedback" :class="optionClass(o)" @click="answer(o)">{{o}} {{feedback==='correct'&&o===target.char?'✓':''}}</button></div><div v-if="feedback" class="result"><p>{{feedback==='correct'?'答对啦！':'正确答案是：'+target.char}}</p><p class="example" v-html="highlightSentence(target.sentence,target.char)"></p><button class="primary" @click="nextQuestion">下一题</button></div><div class="count">第 {{quizIndex+1}} 题，共 {{view==='boss'?10:quizItems.length}} 题</div></main></template>
+</div>
 </template>
-
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import {computed,nextTick,ref,watch} from 'vue'
 import HanziWriter from 'hanzi-writer'
-
-// 数据状态
-const categories = ref([])
-const activeCategory = ref(null)
-const wordIndex = ref(0)
-let writerInstance = null
-
-// 全局语音状态控制，用于随时打断当前语音流
-let currentSpeechId = 0
-
-// 当前字词的计算属性
-const currentWord = computed(() => {
-  if (!activeCategory.value || !activeCategory.value.words[wordIndex.value]) return {}
-  return activeCategory.value.words[wordIndex.value]
-})
-
-// 加载字库数据
-const loadData = async () => {
-  try {
-    const res = await fetch('/words.json')
-    categories.value = await res.json()
-  } catch (error) {
-    console.error('加载字库失败:', error)
+import {curriculum, stages} from './data/curriculum'
+import { makeOptions } from './data/questionOptions.js'
+import {useLearningEngine, shuffled} from './composables/useLearningEngine'
+const { state, currentUnit, progress, isBossReady, buildQueue, finishNew, reviewCorrect,
+  reviewWrong, buildBoss, bossWrong, passBoss, resetCurrent, unlock, advanceDay, KEY } = useLearningEngine()
+const missedBossItems = ref([])
+const bossTypes = ref([])
+const reviewMessage = '差一点点就过关啦，我们把刚才没记住的几个字再看一遍'
+const view=ref('home'),queue=ref([]),learnIndex=ref(0),writer=ref(null),quizItems=ref([]),quizIndex=ref(0),hearts=ref(3),type=ref('A'),options=ref([]),backupText=ref(''),highlight=ref(null),feedback=ref(null),lockedOptions=ref([]),mistakes=ref(0)
+let speechVersion=0
+const item=computed(()=>queue.value[learnIndex.value]),target=computed(()=>quizItems.value[quizIndex.value]||{})
+watch(view,value=>{if(value==='home'){speechVersion++;window.speechSynthesis?.cancel()}})
+const speak=(t,bump=true)=>{const version=bump?++speechVersion:speechVersion;if(!('speechSynthesis'in window))return Promise.resolve();window.speechSynthesis?.cancel();return new Promise(resolve=>{const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=.75;u.onend=()=>resolve(version===speechVersion);u.onerror=()=>resolve(false);speechSynthesis.speak(u)})}
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+const speakSteps=async(texts,gaps,version)=>{for(let i=0;i<texts.length;i++){if(version!==speechVersion)return false;const ended=await speak(texts[i],false);if(!ended||version!==speechVersion)return false;if(gaps[i])await pause(gaps[i])}return version===speechVersion}
+const readOne=async part=>{speechVersion++;window.speechSynthesis?.cancel();highlight.value=part;const text=part==='char'?item.value.char:part==='sentence'?item.value.sentence:item.value.words[Number(part.split('-')[1])];await speak(text)}
+const readSequence=async()=>{const version=++speechVersion;window.speechSynthesis?.cancel();const sequence=[['char',800],['word-0',800],['word-1',900],['sentence',900],['instruction',0]];for(const [part,wait] of sequence){if(!item.value||version!==speechVersion)return;if(part==='instruction'){highlight.value=null;await speak(item.value.needWrite?'用手指在框里跟着写一写':'这个字先认熟，不用写',false)}else{highlight.value=part;const text=part==='char'?item.value.char:part==='sentence'?item.value.sentence:item.value.words[Number(part.split('-')[1])];const done=await speak(text,false);if(!done||version!==speechVersion)return}if(version!==speechVersion)return;if(wait)await pause(wait)}}
+const setupWriter=async()=>{await nextTick();if(!item.value)return;if(!item.value.needWrite){readSequence();return}const el=document.getElementById('character-target');if(!el)return;el.innerHTML='';writer.value=HanziWriter.create(el,item.value.char,{width:280,height:280,padding:4,strokeColor:'#334155',radicalColor:'#d97706',showOutline:true,onComplete:()=>speak('写得真好')});readSequence()}
+const showDemo=()=>{if(!writer.value)return;writer.value.cancelQuiz();writer.value.animateCharacter({onComplete:()=>{}})}
+const startWriting=()=>{if(!writer.value)return;writer.value.cancelQuiz();speak('请用手指在框里写一写');writer.value.quiz({strokeAnimationSpeed:0.7,highlightOnComplete:true,onComplete:()=>speak('写得真好')})}
+function startToday(unit) {
+  if (isBossReady.value) return startBoss()
+  const { cards, questions } = buildQueue(unit)
+  quizItems.value = questions
+  queue.value = cards
+  learnIndex.value = 0
+  if (queue.value.length) {
+    view.value = 'learn'
+    setupWriter()
+  } else if (questions.length) {
+    startQuiz()
   }
 }
-
-// 本地进度记忆 (静默保存，免登录)
-const getCategoryProgress = (categoryId) => {
-  const saved = localStorage.getItem(`mom_progress_${categoryId}`)
-  return saved ? parseInt(saved) : 0
+function finishLearn() {
+  finishNew(item.value)
+  if (learnIndex.value + 1 === queue.value.length) return startQuiz()
+  learnIndex.value++
+  highlight.value = null
+  setupWriter()
 }
-
-const saveCategoryProgress = () => {
-  if (activeCategory.value) {
-    localStorage.setItem(`mom_progress_${activeCategory.value.categoryId}`, wordIndex.value)
+function startQuiz() {
+  quizIndex.value = 0
+  view.value = 'quiz'
+  setQuestion()
+}
+const setQuestion=async()=>{const version=++speechVersion;window.speechSynthesis?.cancel();feedback.value=null;lockedOptions.value=[];mistakes.value=0;type.value=view.value==='boss'?bossTypes.value[quizIndex.value]:(Math.random()<.25?'B':'A');const t=target.value;options.value=makeOptions(t,type.value==='B'?3:4);const instruction=type.value==='B'?'请选出空的字，把句子补完整':'请选出你听到的字';const announced=await speak(instruction,false);if(!announced||version!==speechVersion)return;await pause(1000);if(version!==speechVersion)return;if(type.value==='B')await speakSteps([t.sentence],[0],version);else await speakSteps([t.char,t.char,t.sentence],[600,600,0],version)}
+const rereadQuestion=()=>{const version=++speechVersion;window.speechSynthesis?.cancel();return type.value==='B'?speakSteps([target.value.sentence],[0],version):speakSteps([target.value.char,target.value.char,target.value.sentence],[600,600,0],version)}
+const highlightSentence=(sentence,char)=>sentence.replaceAll(char,'<mark>'+char+'</mark>')
+const optionClass=o=>({correct:feedback.value&&(o===target.value.char),wrong:lockedOptions.value.includes(o)})
+function answer(option) {
+  if (feedback.value || lockedOptions.value.includes(option)) return
+  const word = target.value
+  const boss = view.value === 'boss'
+  if (option === word.char) {
+    if (!boss) reviewCorrect(word)
+    feedback.value = 'correct'
+    speakSteps(['答对啦', word.char, word.sentence], [400, 500], ++speechVersion)
+    return
   }
-}
 
-// 页面切换逻辑
-const enterCategory = (cat) => {
-  activeCategory.value = cat
-  wordIndex.value = getCategoryProgress(cat.categoryId)
-  initWriter()
-}
-
-const exitCategory = () => {
-  activeCategory.value = null
-  if (writerInstance) {
-    writerInstance.cancelQuiz()
-  }
-  window.speechSynthesis.cancel() // 退出时停止所有声音
-  currentSpeechId++
-}
-
-// Hanzi Writer 核心引擎初始化
-const initWriter = () => {
-  nextTick(() => {
-    const target = document.getElementById('character-target')
-    if (target) target.innerHTML = ''
-
-    writerInstance = HanziWriter.create('character-target', currentWord.value.char, {
-      width: 240,
-      height: 240,
-      padding: 10,
-      strokeColor: '#1E293B',
-      radicalColor: '#dc2626',
-      outlineColor: '#cbd5e1',
-      showOutline: true,
-      strokeAnimationSpeed: 0.7, 
-      delayBetweenStrokes: 200,
-    })
-    
-    // 每次翻页自动读音并慢速演示
-    speakCurrent()
-    animateStroke()
-  })
-}
-
-// ==================== 语音引擎核心逻辑 ====================
-
-// 将发音封装为 Promise，以便精准控制时间间隙
-const speakTextAsync = (text) => {
-  return new Promise((resolve) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = 'zh-CN'
-      utterance.rate = 0.8
-      utterance.onend = resolve
-      utterance.onerror = resolve
-      window.speechSynthesis.speak(utterance)
-    } else {
-      resolve()
+  lockedOptions.value.push(option)
+  mistakes.value++
+  if (boss) {
+    bossWrong(word)
+    if (!missedBossItems.value.some(item => item.id === word.id)) missedBossItems.value.push(word)
+    hearts.value--
+    if (hearts.value === 0) {
+      view.value = 'bossReview'
+      speak(reviewMessage)
+      return
     }
-  })
+  } else if (mistakes.value === 1) {
+    // Each missed presentation adds one new attempt at the tail.
+    reviewWrong(word)
+    quizItems.value.push(word)
+  }
+
+  if (mistakes.value >= 3) {
+    feedback.value = 'revealed'
+    speakSteps(['没关系，正确是这个字', word.char, word.sentence], [400, 500], ++speechVersion)
+    return
+  }
+  const sounds = type.value === 'B' ? [word.sentence] : [word.char, word.char, word.sentence]
+  speakSteps(['再听一遍，重新选一次哦', ...sounds], [500, 600, 600], ++speechVersion)
+}
+function nextQuestion() {
+  if (!feedback.value) return
+  if (quizIndex.value + 1 === quizItems.value.length) {
+    if (view.value === 'boss') passBoss()
+    view.value = 'home'
+    return
+  }
+  quizIndex.value++
+  setQuestion()
+}
+function startBoss() {
+  quizItems.value = buildBoss()
+  bossTypes.value = shuffled(['A', 'A', 'A', 'A', 'A', 'A', 'A', 'B', 'B', 'B'])
+  missedBossItems.value = []
+  quizIndex.value = 0
+  hearts.value = 3
+  view.value = 'boss'
+  setQuestion()
 }
 
-// 延时辅助函数
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
-
-// 执行：读三遍（间隔 0.5 秒），最后读解释，如果是最后一个字则增加通关引导
-const speakCurrent = async () => {
-  if (!('speechSynthesis' in window)) return
-  
-  window.speechSynthesis.cancel()
-  currentSpeechId++
-  const mySpeechId = currentSpeechId 
-  
-  const charText = currentWord.value.char
-  const expText = currentWord.value.explanation
-
-  // 循环播放 3 次单字
-  for (let i = 0; i < 3; i++) {
-    if (mySpeechId !== currentSpeechId) return 
-    await speakTextAsync(charText)
-    
-    if (mySpeechId !== currentSpeechId) return
-    await delay(500) 
-  }
-  
-  // 播放释义
-  if (mySpeechId !== currentSpeechId) return
-  await speakTextAsync(expText)
-
-  // 【新增逻辑】：判断是否是该场景的最后一个字
-  if (wordIndex.value === activeCategory.value.words.length - 1) {
-    if (mySpeechId !== currentSpeechId) return
-    await delay(600) // 读完释义后，停顿一下再给引导，避免语速太赶
-    if (mySpeechId !== currentSpeechId) return
-    await speakTextAsync("这个部分学完啦。如果想学下一个部分，请点左上角的返回去选择吧。")
-  }
+function readMissed(word) {
+  speakSteps([word.char, ...word.words, word.sentence], [600, 600, 800], ++speechVersion)
 }
-
-// ===============================================================
-
-const animateStroke = () => {
-  if (writerInstance) {
-    writerInstance.cancelQuiz()
-    writerInstance.animateCharacter()
-  }
+function enterUnit(unit) {
+  if (!state.unlockedUnits.includes(unit.unitId)) return
+  speechVersion++
+  window.speechSynthesis?.cancel()
+  unlock(unit.unitId)
+  startToday(unit)
 }
-
-// 手指手写描红模式 + 正向激励与通关反馈
-const startQuiz = () => {
-  if (writerInstance) {
-    // 优先播报操作指令
-    window.speechSynthesis.cancel()
-    currentSpeechId++
-    speakTextAsync("请跟着提示，用手指写一遍吧")
-    
-    writerInstance.quiz({
-      strokeAnimationSpeed: 0.7,
-      highlightOnComplete: true,
-      onComplete: () => {
-        window.speechSynthesis.cancel()
-        currentSpeechId++
-        
-        // 【新增逻辑】：动态组合表扬与引导语音
-        let successMessage = "太棒了，这个字你写对了！"
-        
-        // 如果是本关最后一个字，把引导语连起来说
-        if (wordIndex.value === activeCategory.value.words.length - 1) {
-          successMessage += "这个部分学完啦。如果想学下一个部分，请点左上角的返回去选择吧。"
-        }
-        
-        speakTextAsync(successMessage)
-      }
-    })
-  }
-}
-
-// 前后切换导航
-const nextWord = () => {
-  if (wordIndex.value < activeCategory.value.words.length - 1) {
-    wordIndex.value++
-    saveCategoryProgress()
-    initWriter()
-  }
-}
-
-const prevWord = () => {
-  if (wordIndex.value > 0) {
-    wordIndex.value--
-    saveCategoryProgress()
-    initWriter()
-  }
-}
-
-onMounted(() => {
-  loadData()
-})
+const backup=async()=>{backupText.value=localStorage.getItem(KEY)||'';try{await navigator.clipboard.writeText(backupText.value);speak('进度已经复制好了')}catch{}}
+const restore=()=>{try{const p=JSON.parse(backupText.value);if(p.version!==3)throw Error();localStorage.setItem(KEY,backupText.value);location.reload()}catch{speak('备份内容有问题，请再试一次')}}
 </script>
-
 <style scoped>
-/* 全局温情护眼背景 */
-.app-container {
-  min-height: 100vh;
-  background-color: #FAF6EE;
-  color: #1E293B;
-  font-family: system-ui, sans-serif;
-  padding: 1.5rem;
-  box-sizing: border-box;
-}
-
-/* 首页样式 */
-.home-page {
-  display: flex;
-  flex-direction: column;
+:global(*){box-sizing:border-box}:global(body){margin:0}.app{min-height:100vh;background:#faf6ee;color:#1e293b;font-family:system-ui,"Microsoft YaHei",sans-serif;padding:20px}.home,.learn,.quiz{max-width:520px;margin:auto;text-align:center}.home{padding-top:7vh}.flower{font-size:48px}.home h1{font-size:38px;margin:8px}.home p{font-size:22px;color:#64748b}.gear{position:fixed;right:18px;top:18px;border:0;background:none;font-size:25px}.card,.panel{background:#fff;border-radius:22px;padding:22px;margin:28px auto;max-width:520px;box-shadow:0 5px 18px #33415512}.card{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:20px}.bar{height:14px;background:#e2e8f0;border-radius:20px;width:100%;margin-top:18px;overflow:hidden}.bar i{display:block;height:100%;background:#f59e0b}.primary,.secondary,.unit,.options button,.words button,.sentence,.listen,.manage button{border:0;border-radius:18px;font-weight:700;cursor:pointer}.primary{display:block;width:100%;padding:22px;background:#d97706;color:white;font-size:25px;margin:20px auto;box-shadow:0 5px #b45309}.secondary{background:none;color:#475569;font-size:20px;padding:12px}.top{max-width:720px;margin:0 auto 25px;display:flex;justify-content:space-between;align-items:center}.top button{border:0;background:none;font-size:20px}.unit{display:grid;grid-template-columns:55px 1fr;grid-template-rows:1fr 1fr;text-align:left;width:100%;padding:18px;margin:10px 0;background:#fff}.unit strong{grid-row:span 2;font-size:38px}.unit b{font-size:23px}.unit small{font-size:17px;color:#64748b}.learn label{color:#b45309;font-size:22px;font-weight:bold}.char{border:0;background:none;font-size:150px;line-height:1}.words{display:flex;gap:12px;justify-content:center}.words button{padding:12px 22px;background:#ffedd5;color:#9a3412;font-size:24px}.sentence{display:block;margin:20px auto;padding:14px;background:#fff;font-size:24px}.writer{background:#fff;border-radius:20px;padding:12px}.writer #character-target{height:220px}.writer button{padding:12px;border:0;border-radius:12px}.listen{padding:16px 25px;background:#0284c7;color:#fff;font-size:22px;margin:18px}.options{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:30px auto}.options button{padding:30px;background:#fff;border:3px solid #fed7aa;font-size:45px}.manage{display:flex;flex-direction:column;gap:14px}.manage button{padding:15px;background:#ffedd5;font-size:19px}.manage textarea{min-height:120px;font-size:15px;padding:10px}
+.char-row{background:#fff;border-radius:18px;padding:8px;margin-bottom:14px}.learn label{font-size:20px}.char{font-size:5rem}.char.active,.words button.active,.sentence.active{background:#ffedd5;outline:4px solid #f59e0b;transform:scale(1.04)}.words button{font-size:1.7rem}.sentence{font-size:1.5rem;padding:16px}.writer{padding:14px}.writer strong{display:block;font-size:1.3rem;margin-bottom:8px}.no-write{padding:16px;background:#fef3c7;border-radius:14px;font-size:1.2rem}.task{font-size:1.5rem;font-weight:bold;color:#334155;background:#ffedd5;padding:16px;border-radius:14px}.options button.correct{background:#bbf7d0;border-color:#16a34a;color:#166534}.options button.wrong{background:#fecaca;border-color:#dc2626;color:#991b1b}.result{font-size:1.4rem}.example{background:#fff;padding:16px;border-radius:14px;color:#151515;font-size:1.75rem;font-weight:700}
+.count{font-size:1.15rem;color:#475569;font-weight:700;margin:16px}.example :deep(mark){background:#bbf7d0;color:#15803d;font-weight:800;padding:0 3px}
+.char-row{padding:8px}.writer #character-target{height:286px}.writer-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}.writer-actions button{font-size:1.15rem;padding:14px 20px;background:#ffedd5;color:#7c2d12}.writer-actions button:last-child{background:#d97706;color:#fff}.no-write{font-weight:700}.options button:disabled{cursor:default}
+.review-word { display: grid; width: 100%; gap: .3rem; padding: 1rem; margin-block: .75rem; background: white; color: #1e293b; border: 2px solid #fed7aa; border-radius: 1rem; font-size: 1.35rem; text-align: left; }
+.review-word b { font-size: 2.5rem; }
+.review p { font-size: 1.3rem; }
+.unit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
   align-items: center;
-  padding-top: 2rem;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid #e2e8f0;
 }
-
-.main-title {
-  font-size: 2rem;
-  font-weight: bold;
-  margin-bottom: 0.5rem;
-}
-
-.subtitle {
-  font-size: 1.2rem;
-  color: #475569;
-  margin-bottom: 2rem;
-}
-
-.category-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 1.2rem;
-  width: 100%;
-  max-width: 400px;
-}
-
-.category-card {
-  display: flex;
+.unit-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
   align-items: center;
-  background-color: #FFFFFF;
-  border: none;
-  border-radius: 1rem;
-  padding: 1.5rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  cursor: pointer;
-  transition: transform 0.1s;
-}
-
-.category-card:active {
-  transform: scale(0.97);
-}
-
-.card-icon {
-  font-size: 2.5rem;
-  margin-right: 1.5rem;
-}
-
-.card-info {
+  padding: 6px 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
   text-align: left;
+  cursor: pointer;
 }
-
-.card-name {
-  font-size: 1.5rem;
-  font-weight: bold;
-  margin: 0 0 0.3rem 0;
-}
-
-.card-progress {
-  font-size: 1rem;
-  color: #64748b;
-  margin: 0;
-}
-
-/* 学习页样式 */
-.learning-page {
-  display: flex;
-  flex-direction: column;
-  flex: 1; /* 核心修改：让学习页撑满容器的剩余高度 */
-  width: 100%;
-  max-width: 400px;
-  margin: 0 auto;
-}
-
-.header {
-  position: relative;
-  text-align: center;
-  margin-bottom: 1.5rem;
-}
-
-.btn-back {
-  position: absolute;
-  left: 0;
-  top: 0;
-  background: none;
-  border: none;
-  font-size: 1.2rem;
-  color: #475569;
-  font-weight: bold;
-  padding: 0.5rem;
-}
-
-.word-info {
-  margin-top: 3rem; 
-}
-
-.explanation {
-  font-size: 1.3rem;
-  font-weight: 500;
-  color: #334155;
-  margin-top: 0.5rem;
-  line-height: 1.5;
-}
-
-/* 米字格 */
-.writer-box {
-  display: flex;
-  justify-content: center;
-  margin: 1.5rem 0;
-}
-
-.grid-bg {
-  width: 260px;
-  height: 260px;
-  background-color: #ffffff;
-  border: 4px solid #cbd5e1;
-  border-radius: 1rem;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
-  background-image: 
-    linear-gradient(to right, rgba(239, 68, 68, 0.15) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(239, 68, 68, 0.15) 1px, transparent 1px);
-  background-position: center;
-  background-size: 100% 100%;
-}
-
-/* 操作区 */
-.action-controls {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.8rem;
-  margin-bottom: 2rem;
-}
-
-.btn {
-  flex: 1;
-  font-size: 1.2rem;
-  font-weight: bold;
-  padding: 1rem 0;
-  border: none;
-  border-radius: 0.8rem;
-  color: #ffffff;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-
-.btn:active { transform: scale(0.95); }
-.btn-audio { background-color: #0284c7; }
-.btn-demo { background-color: #059669; }
-.btn-quiz { background-color: #d97706; } 
-
-/* 底部导航 */
-.nav-controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: #ffffff;
-  padding: 0.5rem;
-  border-radius: 1rem;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  margin-top: auto; /* 核心魔法：利用 auto 边距将导航栏推向最底部 */
-  margin-bottom: 1rem; /* 底部稍微留一点呼吸空间，防误触 */
-}
-
-.btn-nav {
-  background: none;
-  border: none;
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: #4f46e5;
-  padding: 1rem;
-}
-
-.btn-nav:disabled {
-  color: #cbd5e1;
-}
-
-.progress-text {
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: #475569;
-}
+.unit-icon { font-size: clamp(26px, 7vw, 36px); white-space: nowrap; }
+.unit-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.unit-copy b { font-size: 1.35rem; }
+.unit-copy small { color: #475569; font-size: 1rem; }
+.unit-enter { min-height: 48px; border: 0; border-radius: 12px; font-size: 1.65rem; background: #ffedd5; color: #823600; cursor: pointer; }
+.unit-enter:disabled { background: #f1f5f9; color: #64748b; cursor: default; }
 </style>

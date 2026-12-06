@@ -1,0 +1,69 @@
+[
+  {
+    "categoryId": "basics",
+    "categoryName": "第一课：认数字",
+    "icon": "🔢",
+    "words": [
+      { "char": "一", "explanation": "最简单的一笔。一个，一天。" },
+      { "char": "二", "explanation": "两根横线。二月，二姐。" },
+      { "char": "三", "explanation": "三根横线。三天，三个。" },
+      { "char": "十", "explanation": "横竖交叉。十元，十个。" },
+      { "char": "大", "explanation": "人张开双手，就是大。大人，大门。" },
+      { "char": "小", "explanation": "中间竖钩两边点。小孩，大小。" },
+      { "char": "棒", "explanation": "【复习连句】一二三十，大大小小，你学的真棒！" }
+    ]
+  },
+  {
+    "categoryId": "family",
+    "categoryName": "第二课：认亲人",
+    "icon": "👩‍👧",
+    "words": [
+      { "char": "人", "explanation": "一撇一捺互相支撑。亲人，好人。" },
+      { "char": "女", "explanation": "温柔又坚强的女性。女人，女儿。" },
+      { "char": "子", "explanation": "襁褓里的小孩。儿子，子女。" },
+      { "char": "妈", "explanation": "女字旁加个马。妈妈，天下最爱我的人。" },
+      { "char": "我", "explanation": "指自己。我是，我们。" },
+      { "char": "好", "explanation": "【复习连句】女子组成好。我是女人，也是妈，一家人好好过。" }
+    ]
+  },
+  {
+    "categoryId": "food",
+    "categoryName": "第三课：认吃喝",
+    "icon": "🍚",
+    "words": [
+      { "char": "口", "explanation": "张开的嘴巴。路口，开口。" },
+      { "char": "水", "explanation": "像河流一样。喝水，河水。" },
+      { "char": "吃", "explanation": "用口来品尝食物。吃饭，好吃。" },
+      { "char": "米", "explanation": "散开的谷粒。大米，米饭。" },
+      { "char": "菜", "explanation": "带草字头，地里的蔬菜。买菜，白菜。" },
+      { "char": "饱", "explanation": "【复习连句】张口喝水，买菜吃米，吃饱喝足身体好。" }
+    ]
+  },
+  {
+    "categoryId": "direction",
+    "categoryName": "第四课：认方向",
+    "icon": "🧭",
+    "words": [
+      { "char": "门", "explanation": "像两扇大开的门。大门，出门。" },
+      { "char": "车", "explanation": "有轮子的交通工具。坐车，上车。" },
+      { "char": "上", "explanation": "指向高处。上面，上楼。" },
+      { "char": "下", "explanation": "指向低处。下面，下车。" },
+      { "char": "左", "explanation": "左手边。左边，向左。" },
+      { "char": "右", "explanation": "右手边。右边，向右。" },
+      { "char": "走", "explanation": "【复习连句】出门坐车，分清上下和左右，慢慢走不用愁。" }
+    ]
+  },
+  {
+    "categoryId": "shopping",
+    "categoryName": "第五课：认买卖",
+    "icon": "🛒",
+    "words": [
+      { "char": "买", "explanation": "把东西带回家。买菜，买米。" },
+      { "char": "卖", "explanation": "上面多个十字，把东西交出去。卖菜，买卖。" },
+      { "char": "元", "explanation": "钱的单位。一元，十元。" },
+      { "char": "付", "explanation": "单人旁，人交出东西。付钱，付款。" },
+      { "char": "扫", "explanation": "提手旁，用手操作。扫地，手机扫一扫。" },
+      { "char": "钱", "explanation": "【复习连句】买东西，卖东西，手机扫一扫，付上几元钱。" }
+    ]
+  }
+]
