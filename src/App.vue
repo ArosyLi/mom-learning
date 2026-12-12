@@ -1,7 +1,9 @@
 <template>
-<div class="app">
+<div class="app" :class="{ 'lesson-screen': view === 'learn' }">
+ <button v-if="audioMessage" class="audio-retry" @click="retryAudio">{{ audioMessage }}</button>
  <header v-if="view !== 'home'" class="top">
    <button @click="view = 'home'">← 返回首页</button>
+   <span v-if="view === 'learn'">第 {{ learnIndex + 1 }} 个，共 {{ queue.length }} 个</span>
    <strong v-if="view === 'boss'" aria-live="polite">本关大考　{{ hearts }} ❤️</strong>
  </header>
  <template v-if="view==='home'"><button class="gear" @click="view='manage'">⚙️</button><main class="home"><div class="flower">🌷</div><h1>学汉字</h1><p>每天学一点，慢慢就会啦</p><section class="card"><b>{{currentUnit.unitName}}</b><span>已学 {{progress(currentUnit)}}/{{currentUnit.items.length}}</span><div class="bar"><i :style="{width:progress(currentUnit)/currentUnit.items.length*100+'%'}"/></div></section><button class="primary" @click="startToday()">{{isBossReady?'🏆 挑战本关大考':'🌞 开始今日学习'}}</button><button class="secondary" @click="view='map'">查看全部关卡</button></main></template>
@@ -28,40 +30,92 @@
  <main v-else-if="view === 'bossReview'" class="panel review">
    <h1>错题回顾</h1>
    <p>{{ reviewMessage }}</p>
-   <button v-for="word in missedBossItems" :key="word.id" class="review-word" @click="readMissed(word)">
+   <button v-for="word in missedBossItems" :key="word.id" class="review-word study-text" @click="readMissed(word)">
      <b>{{ word.char }}</b><span>{{ word.words.join('　') }}</span><span>{{ word.sentence }}</span>
    </button>
    <button class="primary" @click="startBoss">再挑战一次</button>
    <button class="secondary" @click="view = 'home'">返回首页</button>
  </main>
  <template v-else-if="view==='manage'"><section class="panel manage"><p>这里是给家人帮忙用的设置。</p><button @click="backup">📋 复制备份进度</button><textarea v-model="backupText" placeholder="把备份内容粘贴到这里"/><button @click="restore">恢复进度</button><button @click="unlock(curriculum[curriculum.indexOf(currentUnit) + 1].unitId)" :disabled="currentUnit === curriculum.at(-1)">测试解锁下一关</button><button @click="advanceDay">模拟过一天</button><button @click="resetCurrent">重置当前关进度</button></section></template>
- <template v-else-if="view==='learn'"><main class="learn"><div class="char-row"><button :class="['char',highlight==='char'?'active':'']" @click="readOne('char')">{{item.char}}</button></div><div class="words"><button v-for="(w,i) in item.words.slice(0,2)" :key="w" :class="highlight==='word-'+i?'active':''" @click="readOne('word-'+i)">{{w}}</button></div><button :class="['sentence',highlight==='sentence'?'active':'']" @click="readOne('sentence')">{{item.sentence}}</button><div v-if="item.needWrite" class="writer"><strong>用手指在框里跟着写一写</strong><div id="character-target"/><div class="writer-actions"><button @click="showDemo">看一遍示范</button><button @click="startWriting">开始手写</button></div></div><div v-else class="no-write">这个字先认熟，不用写</div><button class="primary" @click="finishLearn">{{item.needWrite?'写好了，下一个':'我记住啦，下一个'}}</button><button class="listen" @click="readSequence">🔊 再听一遍</button><div class="count">第 {{learnIndex+1}} 个，共 {{queue.length}} 个</div></main></template>
- <template v-else><main class="quiz"><div class="task">{{type==='B'?'请选出空的字，把句子补完整':'请选出你听到的字'}}</div><button class="listen" @click="rereadQuestion">🔊 再听一遍</button><h2 v-if="type==='B'">{{target.sentence.replaceAll(target.char,'［　］')}}</h2><div class="options"><button v-for="o in options" :key="o" :disabled="lockedOptions.includes(o)||feedback" :class="optionClass(o)" @click="answer(o)">{{o}} {{feedback==='correct'&&o===target.char?'✓':''}}</button></div><div v-if="feedback" class="result"><p>{{feedback==='correct'?'答对啦！':'正确答案是：'+target.char}}</p><p class="example" v-html="highlightSentence(target.sentence,target.char)"></p><button class="primary" @click="nextQuestion">下一题</button></div><div class="count">第 {{quizIndex+1}} 题，共 {{view==='boss'?10:quizItems.length}} 题</div></main></template>
+ <main v-else-if="view === 'learn'" class="lesson" :class="{ 'read-only': !item.needWrite }">
+   <section class="lesson-reading">
+     <button class="lesson-char study-text" :class="{ reading: highlight === 'char' }" @click="readOne('char')">{{ item.char }}</button>
+     <div class="lesson-words">
+       <button v-for="(word, i) in item.words" :key="word" class="study-text" :class="{ reading: highlight === 'word-' + i }"
+         @click="readOne('word-' + i)">{{ word }}</button>
+     </div>
+     <button class="lesson-sentence study-text" :class="{ reading: highlight === 'sentence' }" @click="readOne('sentence')">{{ item.sentence }}</button>
+   </section>
+   <WritingPad v-if="item.needWrite" :key="item.id" :character="item.char" @say="speak" />
+   <p v-else class="lesson-note">这个字先认熟，不用写</p>
+   <footer class="lesson-footer">
+     <button class="repeat" @click="readSequence">再读一遍</button>
+     <button class="next" @click="finishLearn">下一个字</button>
+   </footer>
+ </main>
+ <template v-else>
+   <main class="quiz">
+     <div class="task">{{ type === 'B' ? '请选出空的字，把句子补完整' : '请选出你听到的字' }}</div>
+     <button class="listen" @click="rereadQuestion">🔊 再听一遍</button>
+     <h2 v-if="type === 'B'" class="study-text">{{ target.sentence.replaceAll(target.char, '［　］') }}</h2>
+     <div class="options">
+       <button v-for="o in options" :key="o" :disabled="lockedOptions.includes(o) || feedback"
+         :class="optionClass(o)" @click="answer(o)">
+         <span class="study-text">{{ o }}</span> {{ feedback === 'correct' && o === target.char ? '✓' : '' }}
+       </button>
+     </div>
+     <div v-if="feedback" class="result">
+       <p v-if="feedback === 'correct'">答对啦！</p>
+       <p v-else>正确答案是：<span class="study-text">{{ target.char }}</span></p>
+       <p class="example study-text" v-html="highlightSentence(target.sentence, target.char)"></p>
+       <button class="primary" @click="nextQuestion">下一题</button>
+     </div>
+     <div class="count">第 {{ quizIndex + 1 }} 题，共 {{ quizItems.length }} 题</div>
+   </main>
+ </template>
 </div>
 </template>
 <script setup>
-import {computed,nextTick,ref,watch} from 'vue'
-import HanziWriter from 'hanzi-writer'
+import {computed,ref,watch} from 'vue'
+import WritingPad from './components/WritingPad.vue'
 import {curriculum, stages} from './data/curriculum'
 import { makeOptions } from './data/questionOptions.js'
 import {useLearningEngine, shuffled} from './composables/useLearningEngine'
+import { useSpeech } from './composables/useSpeech.js'
 const { state, currentUnit, progress, isBossReady, buildQueue, finishNew, reviewCorrect,
   reviewWrong, buildBoss, bossWrong, passBoss, resetCurrent, unlock, advanceDay, KEY } = useLearningEngine()
 const missedBossItems = ref([])
 const bossTypes = ref([])
 const reviewMessage = '差一点点就过关啦，我们把刚才没记住的几个字再看一遍'
-const view=ref('home'),queue=ref([]),learnIndex=ref(0),writer=ref(null),quizItems=ref([]),quizIndex=ref(0),hearts=ref(3),type=ref('A'),options=ref([]),backupText=ref(''),highlight=ref(null),feedback=ref(null),lockedOptions=ref([]),mistakes=ref(0)
-let speechVersion=0
+const view=ref('home'),queue=ref([]),learnIndex=ref(0),quizItems=ref([]),quizIndex=ref(0),hearts=ref(3),type=ref('A'),options=ref([]),backupText=ref(''),highlight=ref(null),feedback=ref(null),lockedOptions=ref([]),mistakes=ref(0)
+const { speak, speakSteps, stop, pause, isCurrent, message: audioMessage, retryAudio } = useSpeech()
 const item=computed(()=>queue.value[learnIndex.value]),target=computed(()=>quizItems.value[quizIndex.value]||{})
-watch(view,value=>{if(value==='home'){speechVersion++;window.speechSynthesis?.cancel()}})
-const speak=(t,bump=true)=>{const version=bump?++speechVersion:speechVersion;if(!('speechSynthesis'in window))return Promise.resolve();window.speechSynthesis?.cancel();return new Promise(resolve=>{const u=new SpeechSynthesisUtterance(t);u.lang='zh-CN';u.rate=.75;u.onend=()=>resolve(version===speechVersion);u.onerror=()=>resolve(false);speechSynthesis.speak(u)})}
-const pause=ms=>new Promise(r=>setTimeout(r,ms))
-const speakSteps=async(texts,gaps,version)=>{for(let i=0;i<texts.length;i++){if(version!==speechVersion)return false;const ended=await speak(texts[i],false);if(!ended||version!==speechVersion)return false;if(gaps[i])await pause(gaps[i])}return version===speechVersion}
-const readOne=async part=>{speechVersion++;window.speechSynthesis?.cancel();highlight.value=part;const text=part==='char'?item.value.char:part==='sentence'?item.value.sentence:item.value.words[Number(part.split('-')[1])];await speak(text)}
-const readSequence=async()=>{const version=++speechVersion;window.speechSynthesis?.cancel();const sequence=[['char',800],['word-0',800],['word-1',900],['sentence',900],['instruction',0]];for(const [part,wait] of sequence){if(!item.value||version!==speechVersion)return;if(part==='instruction'){highlight.value=null;await speak(item.value.needWrite?'用手指在框里跟着写一写':'这个字先认熟，不用写',false)}else{highlight.value=part;const text=part==='char'?item.value.char:part==='sentence'?item.value.sentence:item.value.words[Number(part.split('-')[1])];const done=await speak(text,false);if(!done||version!==speechVersion)return}if(version!==speechVersion)return;if(wait)await pause(wait)}}
-const setupWriter=async()=>{await nextTick();if(!item.value)return;if(!item.value.needWrite){readSequence();return}const el=document.getElementById('character-target');if(!el)return;el.innerHTML='';writer.value=HanziWriter.create(el,item.value.char,{width:280,height:280,padding:4,strokeColor:'#334155',radicalColor:'#d97706',showOutline:true,onComplete:()=>speak('写得真好')});readSequence()}
-const showDemo=()=>{if(!writer.value)return;writer.value.cancelQuiz();writer.value.animateCharacter({onComplete:()=>{}})}
-const startWriting=()=>{if(!writer.value)return;writer.value.cancelQuiz();speak('请用手指在框里写一写');writer.value.quiz({strokeAnimationSpeed:0.7,highlightOnComplete:true,onComplete:()=>speak('写得真好')})}
+watch(view, value => { if (value === 'home') stop() }, { flush: 'sync' })
+function readingText(part, word) {
+  if (part === 'char') return word.char
+  if (part === 'sentence') return word.sentence
+  return word.words[Number(part.slice(5))]
+}
+
+async function readOne(part) {
+  const token = stop()
+  highlight.value = part
+  await speak(readingText(part, item.value), token)
+  if (isCurrent(token)) highlight.value = null
+}
+async function readSequence() {
+  const token = stop()
+  const word = item.value
+  for (const [part, gap] of [['char', 800], ['word-0', 800], ['word-1', 900], ['sentence', 900]]) {
+    if (!isCurrent(token)) return
+    highlight.value = part
+    if (!await speak(readingText(part, word), token)) return
+    await pause(gap)
+  }
+  if (!isCurrent(token)) return
+  highlight.value = null
+  await speak(word.needWrite ? '用手指在框里跟着写一写' : '这个字先认熟，不用写', token)
+}
 function startToday(unit) {
   if (isBossReady.value) return startBoss()
   const { cards, questions } = buildQueue(unit)
@@ -70,7 +124,7 @@ function startToday(unit) {
   learnIndex.value = 0
   if (queue.value.length) {
     view.value = 'learn'
-    setupWriter()
+    readSequence()
   } else if (questions.length) {
     startQuiz()
   }
@@ -80,15 +134,28 @@ function finishLearn() {
   if (learnIndex.value + 1 === queue.value.length) return startQuiz()
   learnIndex.value++
   highlight.value = null
-  setupWriter()
+  readSequence()
 }
 function startQuiz() {
   quizIndex.value = 0
   view.value = 'quiz'
   setQuestion()
 }
-const setQuestion=async()=>{const version=++speechVersion;window.speechSynthesis?.cancel();feedback.value=null;lockedOptions.value=[];mistakes.value=0;type.value=view.value==='boss'?bossTypes.value[quizIndex.value]:(Math.random()<.25?'B':'A');const t=target.value;options.value=makeOptions(t,type.value==='B'?3:4);const instruction=type.value==='B'?'请选出空的字，把句子补完整':'请选出你听到的字';const announced=await speak(instruction,false);if(!announced||version!==speechVersion)return;await pause(1000);if(version!==speechVersion)return;if(type.value==='B')await speakSteps([t.sentence],[0],version);else await speakSteps([t.char,t.char,t.sentence],[600,600,0],version)}
-const rereadQuestion=()=>{const version=++speechVersion;window.speechSynthesis?.cancel();return type.value==='B'?speakSteps([target.value.sentence],[0],version):speakSteps([target.value.char,target.value.char,target.value.sentence],[600,600,0],version)}
+function questionSounds(word) {
+  return type.value === 'B' ? [word.sentence] : [word.char, word.char, word.sentence]
+}
+
+function setQuestion() {
+  feedback.value = null
+  lockedOptions.value = []
+  mistakes.value = 0
+  type.value = view.value === 'boss' ? bossTypes.value[quizIndex.value] : (Math.random() < .25 ? 'B' : 'A')
+  const word = target.value
+  options.value = makeOptions(word, type.value === 'B' ? 3 : 4)
+  const instruction = type.value === 'B' ? '请选出空的字，把句子补完整' : '请选出你听到的字'
+  speakSteps([instruction, ...questionSounds(word)], [1000, 600, 600])
+}
+const rereadQuestion = () => speakSteps(questionSounds(target.value), [600, 600])
 const highlightSentence=(sentence,char)=>sentence.replaceAll(char,'<mark>'+char+'</mark>')
 const optionClass=o=>({correct:feedback.value&&(o===target.value.char),wrong:lockedOptions.value.includes(o)})
 function answer(option) {
@@ -98,10 +165,9 @@ function answer(option) {
   if (option === word.char) {
     if (!boss) reviewCorrect(word)
     feedback.value = 'correct'
-    speakSteps(['答对啦', word.char, word.sentence], [400, 500], ++speechVersion)
+    speakSteps(['答对啦', word.char, word.sentence], [400, 500])
     return
   }
-
   lockedOptions.value.push(option)
   mistakes.value++
   if (boss) {
@@ -121,11 +187,11 @@ function answer(option) {
 
   if (mistakes.value >= 3) {
     feedback.value = 'revealed'
-    speakSteps(['没关系，正确是这个字', word.char, word.sentence], [400, 500], ++speechVersion)
+    speakSteps(['没关系，正确是这个字', word.char, word.sentence], [400, 500])
     return
   }
   const sounds = type.value === 'B' ? [word.sentence] : [word.char, word.char, word.sentence]
-  speakSteps(['再听一遍，重新选一次哦', ...sounds], [500, 600, 600], ++speechVersion)
+  speakSteps(['再听一遍，重新选一次哦', ...sounds], [500, 600, 600])
 }
 function nextQuestion() {
   if (!feedback.value) return
@@ -148,12 +214,11 @@ function startBoss() {
 }
 
 function readMissed(word) {
-  speakSteps([word.char, ...word.words, word.sentence], [600, 600, 800], ++speechVersion)
+  speakSteps([word.char, ...word.words, word.sentence], [600, 600, 800])
 }
 function enterUnit(unit) {
   if (!state.unlockedUnits.includes(unit.unitId)) return
-  speechVersion++
-  window.speechSynthesis?.cancel()
+  stop()
   unlock(unit.unitId)
   startToday(unit)
 }
@@ -194,4 +259,83 @@ const restore=()=>{try{const p=JSON.parse(backupText.value);if(p.version!==3)thr
 .unit-copy small { color: #475569; font-size: 1rem; }
 .unit-enter { min-height: 48px; border: 0; border-radius: 12px; font-size: 1.65rem; background: #ffedd5; color: #823600; cursor: pointer; }
 .unit-enter:disabled { background: #f1f5f9; color: #64748b; cursor: default; }
+.lesson-screen {
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding: max(6px, env(safe-area-inset-top)) 12px calc(clamp(20px, 4vh, 40px) + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.lesson-screen .top, .lesson {
+  width: min(100%, 520px);
+  margin: 0 auto;
+}
+.lesson-screen .top { min-height: 44px; }
+.lesson-screen .top button { min-height: 44px; }
+.lesson {
+  display: grid;
+  grid-template-rows: minmax(min-content, 1fr) minmax(0, 1.4fr) auto;
+  gap: clamp(4px, 1vh, 12px);
+  min-height: 0;
+  text-align: center;
+}
+.lesson-reading {
+  display: grid;
+  grid-template-rows: minmax(min-content, 1.5fr) minmax(min-content, 1fr) minmax(min-content, 1fr);
+  gap: clamp(10px, 2vh, 20px);
+  padding-block: clamp(2px, 0.8vh, 8px);
+  min-width: 0;
+}
+.lesson.read-only { grid-template-rows: minmax(0, 1fr) auto auto; }
+.read-only .lesson-reading { grid-template-rows: minmax(min-content, 2fr) 1fr 1.25fr; }
+.app :deep(button), .app :deep(textarea) { font-family: inherit; }
+.lesson button { cursor: pointer; }
+.lesson-reading button { border: 0; border-radius: 12px; color: inherit; }
+@font-face {
+  font-family: 'Lesson Serif';
+  src: url('/fonts/lesson-serif.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+.app .study-text {
+  font-family: 'Lesson Serif', 'Songti SC', 'SimSun', serif;
+  font-weight: 600;
+}
+.lesson .lesson-char {
+  background: white;
+  font-size: clamp(50px, 10vh, 92px);
+  line-height: 1.1;
+}
+.read-only .lesson-char { font-size: clamp(72px, 17vh, 144px); }
+.lesson-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lesson-words button { background: #ffedd5; color: #83370c; font-size: clamp(1.75rem, 7.5vw, 2rem); min-height: 44px; }
+.lesson-sentence { background: white; font-size: clamp(1.6rem, 7vw, 1.85rem); line-height: 1.35; min-height: 44px; padding: 4px 8px; }
+.lesson-reading .reading { background: #ffedd5; box-shadow: inset 0 0 0 3px #b65d0d; }
+.lesson-note { align-self: center; font-size: 1.35rem; }
+.lesson-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lesson-footer button { border: 0; border-radius: 14px; min-height: 48px; color: white; font-size: 1.4rem; font-weight: 700; }
+.lesson-footer .repeat { background: #096581; }
+.lesson-footer .next { background: #a44708; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .lesson-screen .top, .lesson { width: min(100%, 850px); }
+  .lesson, .lesson.read-only { grid-template: minmax(0, 1fr) auto / 1fr 1fr; }
+  .lesson.read-only .lesson-reading { grid-template-rows: auto 1fr 1fr; }
+  .lesson-footer { grid-column: 1 / -1; }
+}
+.audio-retry {
+  position: fixed;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-height: 52px;
+  padding: 12px 22px;
+  border: 2px solid #075985;
+  border-radius: 14px;
+  background: white;
+  color: #075985;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
 </style>
